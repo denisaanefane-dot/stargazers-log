@@ -1,0 +1,101 @@
+= audio(3)
+:doctype: manpage
+:manmanual: Manual for libsimplegba
+:mansource: libsimplegba
+:revdate: 2025-12-04
+:docdate: {revdate}
+
+== NAME
+audio_init, audio_update, audio_play, audio_stop, audio_pause,
+audio_resume, audio_loop, audio_pitch, audio_volume, audio_panning,
+audio_sample_rate - audio driver
+
+== SYNOPSIS
+[verse]
+____
+*#include <libsimplegba.h>*
+
+**void audio_init(const void +++*+++**__driver__**);**
+**void audio_update(void);**
+
+**i32  audio_play(i32 **__channel__**, const void +++*+++**__sound__**, u32 **__length__**);**
+**void audio_stop(i32 **__channel__**);**
+
+**void audio_pause(i32 **__channel__**);**
+**void audio_resume(i32 **__channel__**);**
+
+**void audio_loop(i32 **__channel__**, u32 **__loop_length__**);**
+**void audio_pitch(i32 **__channel__**, u32 **__pitch__**);**
+**void audio_volume(i32 **__channel__**, u32 **__volume__**);**
+**void audio_panning(i32 **__channel__**, i32 **__panning__**);**
+
+**void audio_sample_rate(u32 **__sample_rate__**);**
+____
+
+== DESCRIPTION
+These functions define the interface of an audio driver with channels
+capable of playing digital audio, encoded as uncompressed *signed 8-bit
+PCM*. Each driver offers various features: see DRIVERS below.
+
+The *audio_init*() function initializes the specified _driver_. This
+function should only be called once. _driver_ should be either
+*AUDIO_BASIC* or *AUDIO_MIXER*.
+
+The *audio_update*() function updates the internal state of the driver.
+This function needs to be called at least 50 times a second.
+
+The *audio_play*() function plays _length_ samples of _sound_ on
+_channel_, or any available channel if a negative value is passed. If
+the channel is already in use, the currently playing sound is replaced.
+
+The *audio_stop*() function stops _channel_, or all channels if a
+negative value is passed.
+
+The *audio_pause*() and *audio_resume*() functions, respectively, pause
+and resume _channel_, or all channels if a negative value is passed.
+
+The *audio_loop*() function loops the last __loop_length__ samples of
+the sound playing on _channel_, or all channels if a negative value is
+passed. If __loop_length__ is zero, looping is disabled on that channel.
+
+The *audio_pitch*() function sets the pitch of _channel_, or all
+channels if a negative value is passed. The normal pitch is
+*AUDIO_PITCH_NORMAL* (0x1000), and the maximum is *AUDIO_PITCH_MAX*
+(0xffff).
+
+The *audio_volume*() function sets the volume of _channel_, or all
+channels if a negative value is passed. The maximum volume is
+*AUDIO_VOLUME_MAX* (64).
+
+The *audio_panning*() function sets the panning of _channel_, or all
+channels if a negative value is passed. Positive values of _panning_
+correspond to the right, negative values to the left, and zero to the
+center. The maximum and minimum values are *AUDIO_PANNING_MAX* (+64) and
+*AUDIO_PANNING_MIN* (-64).
+
+The *audio_sample_rate*() function sets the driver's sampling rate. If
+__sample_rate__ is zero, the default value (16384 Hz) is used.
+
+== RETURN VALUE
+The *audio_play*() function returns the channel on which the sound is
+going to play. If _channel_ is negative and no channel is available, or
+if the specified channel does not exist, a negative value is returned.
+
+== DRIVERS
+The *AUDIO_BASIC* driver offers limited features while using very little
+CPU and RAM, sending data directly to the GBA's direct sound channels.
+The *AUDIO_MIXER* supports more features at the cost of higher CPU and
+RAM usage, mixing its channels via software to periodically fill buffers
+in EWRAM.
+
+|===
+|                  |*AUDIO_BASIC*        |*AUDIO_MIXER*
+|*Channel count*   |2                    |8
+|*Pitch control*   |no support           |full support
+|*Volume control*  |0-32=50%, 33-64=100% |full support
+|*Panning control* |-64=left, +64=right  |full support
+|===
+
+== AUTHORS
+The *libsimplegba* library was written by Vulcalien
+<\vulcalien@vulcalien.net>.

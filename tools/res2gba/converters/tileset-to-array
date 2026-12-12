@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+
+# Copyright 2023-2025 Vulcalien
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+import sys, argparse
+from sys import exit
+from PIL import Image
+
+from utils import Palette, DataWriter
+
+# Terminology used in this script:
+#   block - 8x8 pixels
+#   tile  - <width> x <height> blocks
+
+# ========================== Setup argparse ========================== #
+parser = argparse.ArgumentParser(
+    description='Generate a GBA tileset from a tileset image'
+)
+
+parser.add_argument('-n', '--name',
+                    required=True,
+                    help='specify the name of the output array')
+parser.add_argument('-b', '--bpp',
+                    type=int, choices=[4, 8], required=True,
+                    help='specify the bits per pixel')
+parser.add_argument('--tile-width',
+                    type=int, required=True,
+                    metavar='WIDTH',
+                    help='specify the width of a tile')
+parser.add_argument('--tile-height',
+                    type=int, required=True,
+                    metavar='HEIGHT',
+                    help='specify the height of a tile')
+
+parser.add_argument('-p', '--palette',
+                    type=argparse.FileType('rb'),
+                    help='specify the filename of the palette file')
+parser.add_argument('-c', '--color', action='append',
+                    metavar='COLOR=INDEX',
+                    help='specify a COLOR=INDEX mapping pair')
+
+parser.add_argument('-i', '--input',
+                    type=argparse.FileType('rb'),
+                    default=sys.stdin.buffer,
+                    help='specify the input file (default: stdin)')
+parser.add_argument('-o', '--output',
+                    type=argparse.FileType('w'), default=sys.stdout,
+                    help='specify the output file (default: stdout)')
+parser.add_argument('-s', '--static',
+                    action=argparse.BooleanOptionalAction,
+                    help='add the \'static\' modifier to the output ' +
+                         'array')
+
+args = parser.parse_args()
+# ==================================================================== #
+
+# Open image
+img = Image.open(args.input).convert('RGB')
+
+tileset_w    = (img.width  // 8) // args.tile_width
+tileset_h    = (img.height // 8) // args.tile_height
+tileset_size = tileset_w * tileset_h
+
+tile_size       = args.tile_width * args.tile_height
+bytes_per_block = (32 if args.bpp == 4 else 64)
+
+# Create palette
+palette = Palette(args.bpp, args.palette, args.color)
+
+# Scan the tileset and write output
+writer = DataWriter(args.output, 'u8')
+
+def scan_block_4bpp(x0: int, y0: int, palette_row: dict):
+    for y in range(8):
+        for x in range(0, 8, 2):
+            pix0 = img.getpixel( (x0 + x,     y0 + y) )
+            pix1 = img.getpixel( (x0 + x + 1, y0 + y) )
+
+            writer.write(palette_row[pix1] << 4 | palette_row[pix0])
+
+def scan_block_8bpp(x0: int, y0: int, palette_row: dict):
+    for y in range(8):
+        for x in range(8):
+            pix = img.getpixel( (x0 + x, y0 + y) )
+            writer.write(palette_row[pix])
+
+def scan_tile(x0: int, y0: int):
+    palette_row = palette.find_row(img.crop(
+        (x0, y0, x0 + args.tile_width * 8, y0 + args.tile_height * 8)
+    ))
+    if palette_row is None:
+        exit('Error: no palette contains the required colors')
+
+    scan_block = {
+        4: scan_block_4bpp,
+        8: scan_block_8bpp
+    }[args.bpp]
+
+    for yblock in range(args.tile_height):
+        for xblock in range(args.tile_width):
+            scan_block(x0 + xblock * 8, y0 + yblock * 8, palette_row)
+
+writer.begin(
+    args.name, args.static,
+    tileset_size * tile_size * bytes_per_block
+)
+for yt in range(tileset_h):
+    for xt in range(tileset_w):
+        scan_tile(
+            xt * args.tile_width  * 8,
+            yt * args.tile_height * 8
+        )
+writer.end()
